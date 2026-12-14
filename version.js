@@ -1,6 +1,6 @@
 //--- list of versions ---
 const versions = {
-    "main": "2.1.3-dev5",
+    "main": "2.1.3-dev6",
     "latest": "2.1.2"
 }
 //--- list of versions ---
