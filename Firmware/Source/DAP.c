@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013-2022 ARM Limited. All rights reserved.
+ * Copyright (c) 2013-2026 ARM Limited. All rights reserved.
  *
  * SPDX-License-Identifier: Apache-2.0
  *
@@ -17,8 +17,8 @@
  *
  * ----------------------------------------------------------------------
  *
- * $Date:        5. December 2022
- * $Revision:    V2.1.2
+ * $Date:        14. December 2026
+ * $Revision:    V2.1.3
  *
  * Project:      CMSIS-DAP Source
  * Title:        DAP.c CMSIS-DAP Commands
