@@ -71,6 +71,9 @@ This information includes:
 /// This information is returned by the command \ref DAP_Info as part of <b>Capabilities</b>.
 #define DAP_JTAG                1               ///< JTAG Mode: 1 = available, 0 = not available.
 
+/// Enable the proposed OScan1 extension on the JTAG port.
+#define DAP_CJTAG               0               ///< Requires DAP_JTAG and compact pin control.
+
 /// Configure maximum number of JTAG devices on the scan chain connected to the Debug Access Port.
 /// This setting impacts the RAM requirements of the Debug Unit. Valid range is 1 .. 255.
 #define DAP_JTAG_DEV_CNT        8U              ///< Maximum number of JTAG devices on scan chain.
@@ -308,6 +311,19 @@ Configures the DAP Hardware I/O pins for JTAG mode:
 __STATIC_INLINE void PORT_JTAG_SETUP (void) {
   ;
 }
+
+#if (DAP_CJTAG != 0)
+/** Set up TCKC and bidirectional TMSC; leave dedicated TDI and TDO undriven. */
+__STATIC_INLINE void PORT_CJTAG_SETUP (void) {
+}
+
+/** Change pin ownership on an active JTAG port without generating clocks.
+\param compact  1 for OScan1, 0 for conventional JTAG.
+*/
+__STATIC_INLINE void PORT_JTAG_FORMAT (uint32_t compact) {
+  (void)compact;
+}
+#endif
 
 /** Setup SWD I/O pins: SWCLK, SWDIO, and nRESET.
 Configures the DAP Hardware I/O pins for Serial Wire Debug (SWD) mode:

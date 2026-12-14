@@ -29,6 +29,17 @@
 #include "DAP_config.h"
 #include "DAP.h"
 
+#if (DAP_CJTAG != 0)
+#include "CJTAG_DP.h"
+
+// Select the scan format at the DAP command layer.
+#define JTAG_Sequence    JTAG_Sequence_Dispatch
+#define JTAG_IR          JTAG_IR_Dispatch
+#define JTAG_ReadIDCode  JTAG_ReadIDCode_Dispatch
+#define JTAG_WriteAbort  JTAG_WriteAbort_Dispatch
+#define JTAG_Transfer    JTAG_Transfer_Dispatch
+#endif
+
 
 #if (DAP_PACKET_SIZE < 64U)
 #error "Minimum Packet Size is 64!"
@@ -126,7 +137,8 @@ static uint8_t DAP_Info(uint8_t id, uint8_t *info) {
                 ((SWO_STREAM != 0U)      ? (1U << 6) : 0U) |
                 ((DAP_UART != 0U)        ? (1U << 7) : 0U);
 
-      info[1] = ((DAP_UART_USB_COM_PORT != 0) ? (1U << 0) : 0U);
+      info[1] = ((DAP_UART_USB_COM_PORT != 0) ? (1U << 0) : 0U) |
+                ((DAP_CJTAG != 0) ? (1U << 1) : 0U);
       length = 2U;
       break;
     case DAP_ID_TIMESTAMP_CLOCK:
@@ -233,6 +245,40 @@ static uint32_t DAP_HostStatus(const uint8_t *request, uint8_t *response) {
 }
 
 
+#if (DAP_CJTAG != 0)
+// Select the probe's JTAG format without clocking the target.
+static uint32_t DAP_JTAG_Format(const uint8_t *request, uint8_t *response) {
+  uint8_t format;
+
+  format = *request;
+  *response = DAP_ERROR;
+  if (format <= DAP_JTAG_FORMAT_OSCAN1) {
+    if (DAP_Data.debug_port == DAP_PORT_DISABLED) {
+      DAP_Data.jtag_conf.pending = format;
+      *response = DAP_OK;
+    } else if (DAP_Data.debug_port == DAP_PORT_JTAG) {
+      if (DAP_Data.jtag_conf.format != format) {
+        PORT_JTAG_FORMAT(format == DAP_JTAG_FORMAT_OSCAN1);
+        DAP_Data.jtag_conf.format = format;
+      }
+      *response = DAP_OK;
+    }
+  }
+  return ((1U << 16) | 1U);
+}
+
+
+// Generate an escape on the connected JTAG port.
+static uint32_t DAP_JTAG_Escape(const uint8_t *request, uint8_t *response) {
+  *response = DAP_ERROR;
+  if ((DAP_Data.debug_port == DAP_PORT_JTAG) && (request[0] >= 2U)) {
+    CJTAG_Escape(request[0]);
+    *response = DAP_OK;
+  }
+  return ((1U << 16) | 1U);
+}
+#endif
+
 // Process Connect command and prepare response
 //   request:  pointer to request data
 //   response: pointer to response data
@@ -257,7 +303,15 @@ static uint32_t DAP_Connect(const uint8_t *request, uint8_t *response) {
 #if (DAP_JTAG != 0)
     case DAP_PORT_JTAG:
       DAP_Data.debug_port = DAP_PORT_JTAG;
-      PORT_JTAG_SETUP();
+#if (DAP_CJTAG != 0)
+      DAP_Data.jtag_conf.format = (*request == DAP_PORT_JTAG) ? DAP_Data.jtag_conf.pending : DAP_JTAG_FORMAT_JTAG;
+      if (DAP_Data.jtag_conf.format == DAP_JTAG_FORMAT_OSCAN1) {
+        PORT_CJTAG_SETUP();
+      } else
+#endif
+      {
+        PORT_JTAG_SETUP();
+      }
       break;
 #endif
     default:
@@ -265,6 +319,14 @@ static uint32_t DAP_Connect(const uint8_t *request, uint8_t *response) {
       break;
   }
 
+#if (DAP_CJTAG != 0)
+  if (port != DAP_PORT_DISABLED) {
+    DAP_Data.jtag_conf.pending = DAP_JTAG_FORMAT_JTAG;
+    if (port != DAP_PORT_JTAG) {
+      DAP_Data.jtag_conf.format = DAP_JTAG_FORMAT_JTAG;
+    }
+  }
+#endif
   *response = (uint8_t)port;
   return ((1U << 16) | 1U);
 }
@@ -276,6 +338,10 @@ static uint32_t DAP_Connect(const uint8_t *request, uint8_t *response) {
 static uint32_t DAP_Disconnect(uint8_t *response) {
 
   DAP_Data.debug_port = DAP_PORT_DISABLED;
+#if (DAP_CJTAG != 0)
+  DAP_Data.jtag_conf.format  = DAP_JTAG_FORMAT_JTAG;
+  DAP_Data.jtag_conf.pending = DAP_JTAG_FORMAT_JTAG;
+#endif
   PORT_OFF();
 
   *response = DAP_OK;
@@ -405,7 +471,6 @@ static uint32_t DAP_SWJ_Pins(const uint8_t *request, uint8_t *response) {
 static uint32_t DAP_SWJ_Clock(const uint8_t *request, uint8_t *response) {
 #if ((DAP_SWD != 0) || (DAP_JTAG != 0))
   uint32_t clock;
-  uint32_t delay;
 
   clock = (uint32_t)(*(request+0) <<  0) |
           (uint32_t)(*(request+1) <<  8) |
@@ -442,7 +507,14 @@ static uint32_t DAP_SWJ_Sequence(const uint8_t *request, uint8_t *response) {
   }
 
 #if ((DAP_SWD != 0) || (DAP_JTAG != 0))
-  SWJ_Sequence(count, request);
+#if (DAP_CJTAG != 0)
+  if (DAP_Data.jtag_conf.format == DAP_JTAG_FORMAT_OSCAN1) {
+    CJTAG_RawSequence(count, request);
+  } else
+#endif
+  {
+    SWJ_Sequence(count, request);
+  }
   *response = DAP_OK;
 #else
   *response = DAP_ERROR;
@@ -1691,6 +1763,14 @@ uint32_t DAP_ProcessCommand(const uint8_t *request, uint8_t *response) {
       num = DAP_SWD_Sequence(request, response);
       break;
 
+#if (DAP_CJTAG != 0)
+    case ID_DAP_JTAG_Format:
+      num = DAP_JTAG_Format(request, response);
+      break;
+    case ID_DAP_JTAG_Escape:
+      num = DAP_JTAG_Escape(request, response);
+      break;
+#endif
     case ID_DAP_JTAG_Sequence:
       num = DAP_JTAG_Sequence(request, response);
       break;
@@ -1797,6 +1877,10 @@ void DAP_Setup(void) {
 
   // Default settings
   DAP_Data.debug_port  = 0U;
+#if (DAP_CJTAG != 0)
+  DAP_Data.jtag_conf.format  = DAP_JTAG_FORMAT_JTAG;
+  DAP_Data.jtag_conf.pending = DAP_JTAG_FORMAT_JTAG;
+#endif
   DAP_Data.transfer.idle_cycles = 0U;
   DAP_Data.transfer.retry_count = 100U;
   DAP_Data.transfer.match_retry = 0U;

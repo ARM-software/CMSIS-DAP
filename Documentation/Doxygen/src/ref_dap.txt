@@ -403,6 +403,9 @@ UART Communication Port support:
 UART Communication via USB COM Port support:
  - Info1 - Bit 0: <b>1 = USB COM Port</b> is implemented (0 = not implemented).
 
+Proposed OScan1 extension (provisional allocation):
+ - Info1 - Bit 1: <b>1 = OScan1 signaling</b>, including format selection, escapes, raw output and JTAG operations.
+
 <hr>
 
 <b>DAP_Info Response (for ID=0xF1):</b>
@@ -462,7 +465,9 @@ This status information may be displayed on the Debug Unit. Therefore a Debug Un
 \details
 The <b>DAP_Connect Command</b> initializes the DAP I/O pins for the specified DAP mode (JTAG or
 SWD). This command calls the function \ref PORT_SWD_SETUP or \ref PORT_JTAG_SETUP which prepares the
-connection to the Target Device.
+connection to the Target Device. An explicit JTAG connection uses the format preselected with
+\ref DAP_JTAG_Format, or conventional JTAG by default. The response reports the initialized port.
+The debugger subsequently activates the target using the signaling commands.
 
 <b>DAP_Connect Command:</b>
 \code
@@ -474,7 +479,7 @@ connection to the Target Device.
 - \b Port: Selects the DAP port mode and configures the DAP I/O pins. The possible values are:
   - 0 = Default mode: configuration of the DAP port mode is derived from \ref DAP_DEFAULT_PORT (zero configuration).
   - 1 = SWD mode: connect with Serial Wire Debug mode.
-  - 2 = JTAG mode: connect with 4/5-pin JTAG mode.
+  - 2 = JTAG mode: conventional JTAG or a preselected OScan1 connection.
 
 
 <b>DAP_Connect Response:</b>
@@ -488,6 +493,7 @@ connection to the Target Device.
   - 0 = initialization failed; no mode pre-configured.
   - 1 = initialization for SWD mode.
   - 2 = initialization for JTAG mode.
+
 */
 
 
@@ -1084,6 +1090,44 @@ devices and the JTAG IR register length. This information is the input for \ref 
 - \b Status: \ref DAP_Response_Status
 */
 
+
+/**************************************************************************************************/
+/**
+\defgroup DAP_JTAG_Format DAP_JTAG_Format (proposed)
+\ingroup DAP_jtag_gr
+\brief Select the local JTAG scan format.
+\details
+\code
+> 0x24 Format
+< 0x24 Status
+\endcode
+Format 0 selects conventional JTAG. Format 1 selects OScan1 with DLYC=0, SREDGE=0 and
+transport packets disabled. Other values return DAP_ERROR and preserve the selection.
+When disconnected, the selection is held for the next explicit JTAG connection.
+A successful connection consumes the selection; disconnect clears it. On an active JTAG port
+the change takes effect immediately. Format selection preserves scan-chain configuration and
+emits no clocks. The debugger is responsible for matching the target and probe formats.
+
+In OScan1 each logical JTAG cycle generates three TCKC periods (nTDI, TMS, TDO), including
+cycles without TDO capture. DAP_SWJ_Sequence emits one raw TCKC period per bit in either format.
+Command numbers and the capability bit are provisional.
+*/
+
+/**************************************************************************************************/
+/**
+\defgroup DAP_JTAG_Escape DAP_JTAG_Escape (proposed)
+\ingroup DAP_jtag_gr
+\brief Generate escape signaling on an active JTAG port.
+\details
+\code
+> 0x25 EdgeCount
+< 0x25 Status
+\endcode
+The probe toggles TMSC while holding TCKC high. EdgeCount is 2..255 (2..3 custom, 4..5
+deselection, 6..7 selection, 8..255 reset). Smaller counts return DAP_ERROR.
+DAP_OK indicates that the probe generated the edges. The debugger supplies the subsequent
+selection or recovery sequence and establishes synchronization with the target.
+*/
 
 /**************************************************************************************************/
 /**

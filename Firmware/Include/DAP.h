@@ -69,6 +69,10 @@
 #define ID_DAP_UART_Status              0x23U
 #define ID_DAP_UART_Transfer            0x21U
 
+// Proposed cJTAG commands (rev0.1)
+#define ID_DAP_JTAG_Format              0x24U
+#define ID_DAP_JTAG_Escape              0x25U
+
 #define ID_DAP_QueueCommands            0x7EU
 #define ID_DAP_ExecuteCommands          0x7FU
 
@@ -230,6 +234,16 @@
 #include <stdint.h>
 #include "cmsis_compiler.h"
 
+#ifndef DAP_CJTAG
+#define DAP_CJTAG                       0
+#endif
+#if ((DAP_CJTAG != 0) && (DAP_JTAG == 0))
+#error "OScan1 requires JTAG support"
+#endif
+
+#define DAP_JTAG_FORMAT_JTAG            0U
+#define DAP_JTAG_FORMAT_OSCAN1          1U
+
 // DAP Data structure
 typedef struct {
   uint8_t     debug_port;                       // Debug Port
@@ -249,6 +263,12 @@ typedef struct {
     uint8_t    turnaround;                      // Turnaround period
     uint8_t    data_phase;                      // Always generate Data Phase
   } swd_conf;
+#endif
+#if (DAP_CJTAG != 0)
+  struct {                                      // JTAG scan format
+    uint8_t   format;                           // Active format
+    uint8_t   pending;                          // Format for next explicit JTAG connect
+  } jtag_conf;
 #endif
 #if (DAP_JTAG != 0)
   struct {                                      // JTAG Device Chain
@@ -275,6 +295,10 @@ extern "C"
 // Functions
 extern void     SWJ_Sequence    (uint32_t count, const uint8_t *data);
 extern void     SWD_Sequence    (uint32_t info,  const uint8_t *swdo, uint8_t *swdi);
+#if (DAP_CJTAG != 0)
+extern void     CJTAG_RawSequence (uint32_t count, const uint8_t *data);
+extern void     CJTAG_Escape      (uint32_t edges);
+#endif
 extern void     JTAG_Sequence   (uint32_t info,  const uint8_t *tdi,  uint8_t *tdo);
 extern void     JTAG_IR         (uint32_t ir);
 extern uint32_t JTAG_ReadIDCode (void);
@@ -326,6 +350,7 @@ extern void     DAP_Setup (void);
 #ifndef DELAY_SLOW_CYCLES
 #define DELAY_SLOW_CYCLES       3U      // Number of cycles for one iteration
 #endif
+#ifndef PIN_DELAY_SLOW
 #if defined(__CC_ARM)
 __STATIC_FORCEINLINE void PIN_DELAY_SLOW (uint32_t delay) {
   uint32_t count = delay;
@@ -342,6 +367,7 @@ __STATIC_FORCEINLINE void PIN_DELAY_SLOW (uint32_t delay) {
   );
 }
 #endif
+#endif  // PIN_DELAY_SLOW
 
 // Fixed delay for fast clock generation
 #ifndef DELAY_FAST_CYCLES
