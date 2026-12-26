@@ -733,6 +733,10 @@ static uint32_t DAP_SWD_Transfer(const uint8_t *request, uint8_t *response) {
           post_read = 0U;
         }
         if (response_value != DAP_TRANSFER_OK) {
+          // Skip the Match Value before leaving the request.
+          if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0U) {
+            request += 4;
+          }
           break;
         }
         // Store previous AP data
@@ -847,6 +851,8 @@ static uint32_t DAP_SWD_Transfer(const uint8_t *request, uint8_t *response) {
           response_value = SWD_Transfer(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
         } while ((response_value == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
         if (response_value != DAP_TRANSFER_OK) {
+          // Skip the write data before leaving the request.
+          request += 4;
           break;
         }
         // Store previous data
@@ -1015,6 +1021,10 @@ static uint32_t DAP_JTAG_Transfer(const uint8_t *request, uint8_t *response) {
           post_read = 0U;
         }
         if (response_value != DAP_TRANSFER_OK) {
+          // Skip the Match Value before leaving the request.
+          if ((request_value & DAP_TRANSFER_MATCH_VALUE) != 0U) {
+            request += 4;
+          }
           break;
         }
         // Store previous data
@@ -1115,6 +1125,8 @@ static uint32_t DAP_JTAG_Transfer(const uint8_t *request, uint8_t *response) {
           response_value = JTAG_Transfer(DP_RDBUFF | DAP_TRANSFER_RnW, &data);
         } while ((response_value == DAP_TRANSFER_WAIT) && retry-- && !DAP_TransferAbort);
         if (response_value != DAP_TRANSFER_OK) {
+          // Skip the write data before leaving the request.
+          request += 4;
           break;
         }
         // Store previous data
